@@ -47,23 +47,26 @@ grail/
 ├── gabor.py      gabor_filter_bank + GaborBank (spatial & FFT paths)
 └── search.py     make_steps, sweeps, grail()
 tests/            pytest suite (metrics, gabor, regression)
+tests/data/       sample_mammogram_small.dcm — tiny de-identified DICOM fixture
 scripts/          make_demo.py — renders the iterative-search animation
-docs/             grail_demo.gif (synthetic phantom demo)
+docs/             grail_demo.gif (animation of the search)
 ```
 
 ## Demo
 
-The iterative coordinate-descent search, visualised on a PHI-free synthetic
-phantom (left: the 8-bit-windowed image for each candidate; right: the mutual
-information traced across the sweep, with the running best marked):
+The iterative coordinate-descent search, visualised on a real **de-identified**
+mammogram (left: the 8-bit-windowed image for each candidate; right: the mutual
+information traced across the sweep, with the running best marked). The lower
+edge `a` converges to the dark background while the upper edge `b` settles where
+perceptual information peaks:
 
 ![GRAIL iterative search](docs/grail_demo.gif)
 
-Regenerate it (or animate your own image) with:
+Regenerate it from any image, or use the PHI-free synthetic phantom:
 
 ```bash
+python scripts/make_demo.py your_image.dcm --scale 0.3 --out docs/grail_demo.gif
 python scripts/make_demo.py --synthetic --out docs/grail_demo.gif
-python scripts/make_demo.py your_image.dcm --scale 0.3 --out demo.gif
 ```
 
 ## Design notes

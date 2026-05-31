@@ -23,3 +23,5 @@ env/
 # Data / large medical images (do not commit PHI)
 *.dcm
 *.dicom
+# ...except the small, de-identified test fixture (downsampled, metadata-stripped)
+!tests/data/sample_mammogram_small.dcm

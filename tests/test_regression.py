@@ -151,6 +151,32 @@ def _load_observer_truth(tsv_path: Path) -> list[tuple[str, float, float]]:
     return rows
 
 
+DATA_DIR = Path(__file__).parent / "data"
+FIXTURE = DATA_DIR / "sample_mammogram_small.dcm"
+
+
+@pytest.mark.skipif(not FIXTURE.exists(), reason="DICOM fixture not present")
+def test_real_dicom_fixture_end_to_end():
+    """Run the full pipeline on a real (de-identified, downsampled) DICOM.
+
+    Exercises the pydicom loader + Gabor + search on genuine mammographic
+    pixels, not a phantom. The fixture is a ~256 px, metadata-stripped crop of an
+    anonymized clinical image. We assert the algorithm converges to a sane,
+    ordered window rather than a fixed value (resolution-dependent).
+    """
+    from grail.io import load_image
+
+    image = load_image(FIXTURE)
+    assert image.ndim == 2 and image.size > 0
+
+    a, b = grail(image, GrailConfig(u=2, v=3, kmax=2, use_float32=True))
+    assert a < b
+    assert a >= 0
+    assert b <= image.max()
+    # The lower edge sits at/near the dark background for a mammogram.
+    assert a <= image.mean()
+
+
 @pytest.mark.skipif(
     "GRAIL_TEST_DATA" not in os.environ,
     reason="set GRAIL_TEST_DATA to a folder with the mammograms + observers.tsv",
