@@ -69,6 +69,45 @@ python scripts/make_demo.py your_image.dcm --scale 0.3 --out docs/grail_demo.gif
 python scripts/make_demo.py --synthetic --out docs/grail_demo.gif
 ```
 
+## Results on real mammograms (half vs quarter resolution)
+
+GRAIL was run end-to-end on four real **de-identified** screening mammograms
+(native 4084×3328, 12-bit) at half (0.5) and quarter (0.25) scale. Runs used the
+default bank (`u=3, v=6`, `Δ=300`, `kmax=3`) in single precision (`use_float32`),
+**single-threaded**, on the project's reference sandbox (4 vCPU, 3.8 GB RAM).
+
+| View  | Scale | Resolution | a | b | WL | WW | Time (s) |
+|-------|-------|------------|---|---|----|----|----------|
+| R_CC  | 0.50  | 1664×2042  | 0   | 2035 | 1018 | 2035 | 185.9 |
+| R_CC  | 0.25  | 832×1021   | 0   | 2032 | 1016 | 2032 | 44.9  |
+| L_CC  | 0.50  | 1664×2042  | 3   | 1893 | 945  | 1890 | 184.9 |
+| L_CC  | 0.25  | 832×1021   | 0   | 2048 | 1024 | 2048 | 44.9  |
+| R_ML  | 0.50  | 1664×2042  | 0   | 2060 | 1030 | 2060 | 186.4 |
+| R_ML  | 0.25  | 832×1021   | 0   | 2070 | 1035 | 2070 | 45.4  |
+| L_ML  | 0.50  | 1664×2042  | 0   | 2018 | 1009 | 2018 | 187.6 |
+| L_ML  | 0.25  | 832×1021   | 0   | 2031 | 1015 | 2031 | 47.0  |
+
+Observations: the lower limit `a` pins to the dark background (0–3) in every
+case; quartering the scale (¼ the pixels) cuts runtime ~4× (avg **186 s → 46 s**)
+while the recovered upper limit `b` stays within ~1–2% across scales for three of
+the four views. L_CC is the outlier (1893 vs 2048, ~8%), a reminder that
+aggressive downscaling can shift the optimum — full-resolution runs are
+recommended when fidelity matters.
+
+Before/after panels (left: naive full-range map; right: GRAIL window), top row
+half scale, bottom row quarter scale:
+
+| | |
+|---|---|
+| ![R_CC](docs/results/grail_R_CC.png) | ![L_CC](docs/results/grail_L_CC.png) |
+| ![R_ML](docs/results/grail_R_ML.png) | ![L_ML](docs/results/grail_L_ML.png) |
+
+Reproduce with:
+
+```bash
+python scripts/benchmark_scales.py image.dcm --label R_CC --scales 0.5 0.25 --out-dir docs/results
+```
+
 ## Design notes
 
 - **Algorithm fidelity over bit-pattern matching.** The math (Gabor bank, MI
