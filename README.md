@@ -15,8 +15,26 @@ rendering. From the result, `WL = (b - a) / 2` and `WW = b - a`.
 |-------|-------|-------|
 | 1 | Config + numerical engine (`config`, `quantize`, `metrics`) | ✅ done |
 | 2 | Signal processing (`io`, `gabor`, FFT-accelerated) | ✅ done |
-| 3 | Coordinate-descent search + caching (`search`) | ⏳ next |
-| 4 | CLI (`run_grail.py`) + regression tests | ⏳ next |
+| 3 | Coordinate-descent search + caching (`search`) | ✅ done |
+| 4 | CLI (`run_grail.py`) + regression tests | ✅ done |
+
+## Usage
+
+```bash
+# Default parameters (matches legacy grail('img.dcm'))
+python run_grail.py mammogram.dcm
+
+# Custom Gabor sizing, parallel sweep, JSON output
+python run_grail.py mammogram.dcm --u 3 --v 6 --kmax 3 --n-jobs 4 --json
+```
+
+```python
+from grail import grail, GrailConfig, load_image, window_level, window_width
+
+image = load_image("mammogram.dcm")
+a, b = grail(image, GrailConfig(u=3, v=6, delta0=300, kmax=3))
+print(a, b, window_level(a, b), window_width(a, b))
+```
 
 ## Layout
 
