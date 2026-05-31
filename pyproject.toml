@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pythonic-grail"
+version = "0.2.0.dev0"
+description = "Modernized Python port of GRAIL: perceptual intensity windowing of HDR (mammographic) images via Gabor + mutual information."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "See upstream GRAIL LICENSE" }
+dependencies = [
+    "numpy>=1.23",
+    "scipy>=1.9",
+    "scikit-image>=0.19",
+    "pydicom>=2.3",
+]
+
+[project.optional-dependencies]
+raster = ["imageio>=2.20"]
+parallel = ["joblib>=1.2"]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+grail = "run_grail:main"
+
+[tool.setuptools]
+packages = ["grail"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
