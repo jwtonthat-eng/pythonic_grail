@@ -55,6 +55,13 @@ class GrailConfig:
         filtering with a cached kernel spectrum. If ``False``, it falls back to
         direct spatial correlation (``scipy.ndimage.correlate``) -- slower, but
         used as the correctness oracle in the test-suite.
+    use_float32:
+        If ``True``, the cached kernel spectra and the feature volumes are stored
+        in single precision (``complex64`` / ``float32``), roughly halving peak
+        RAM. This lets large (multi-megapixel) mammograms be processed at full
+        resolution within a few GB. Accuracy drift versus the ``float64`` default
+        is tiny (sub-0.5 on the 0..256 feature scale) and far below the search
+        step resolution. Defaults to ``False`` (full double precision).
     n_jobs:
         Number of worker processes for the candidate sweep (wired up in the
         search phase). ``1`` means serial.
@@ -72,6 +79,7 @@ class GrailConfig:
     filter_size: int = 39
     n_bins: int = 257
     use_fft: bool = True
+    use_float32: bool = False
     n_jobs: int = 1
     apply_rescale: bool = False
 

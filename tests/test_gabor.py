@@ -76,6 +76,21 @@ def test_fft_path_matches_spatial_path_nonsquare():
 
 # --- decomposition output contract --------------------------------------
 
+def test_float32_path_close_to_float64_and_uses_single_precision():
+    rng = np.random.default_rng(11)
+    img = rng.integers(0, 4096, size=(96, 96)).astype(float)
+
+    vol64 = GaborBank(GrailConfig(u=3, v=6, use_float32=False)).decompose(img)
+    bank32 = GaborBank(GrailConfig(u=3, v=6, use_float32=True))
+    vol32 = bank32.decompose(img)
+
+    assert vol32.dtype == np.float32
+    assert bank32._ker_re_fft[0].dtype == np.complex64
+    # Single precision drifts only marginally on the 0..256 feature scale, far
+    # below the integer search step resolution.
+    np.testing.assert_allclose(vol32, vol64, atol=0.5)
+
+
 def test_decomposition_planes_normalised_to_0_256():
     cfg = GrailConfig(u=3, v=6)
     bank = GaborBank(cfg)

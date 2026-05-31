@@ -103,14 +103,18 @@ def gabor_filter_bank(
 
 
 def _normalise_planes(volume: np.ndarray) -> np.ndarray:
-    """Apply the ``gabor_decomposition.m`` per-plane normalisation in place.
+    """Apply the ``gabor_decomposition.m`` per-plane normalisation *in place*.
 
     For each plane: divide by its own maximum (-> [0, 1]), clamp to 0.5, then
     scale by 512 so the active range becomes [0, 256]. A wholly-zero plane stays
     zero (the MATLAB ``0/0 -> NaN`` is avoided as a harmless, more robust
     deviation; such planes carry no information anyway).
+
+    The input array is mutated and returned (no copy) -- callers pass a freshly
+    built magnitude volume, so operating in place avoids a large duplicate
+    allocation on multi-megapixel images.
     """
-    out = volume.astype(float, copy=True)
+    out = volume  # operate in place; caller owns a fresh array
     k_planes = out.shape[2]
     for k in range(k_planes):
         plane = out[:, :, k]
@@ -141,6 +145,11 @@ class GaborBank:
         self.u = config.u
         self.v = config.v
         self.size = config.filter_size
+        # Working dtypes: single precision roughly halves the persistent kernel
+        # cache and the feature volumes, letting full-resolution mammograms fit
+        # in a few GB of RAM.
+        self._spec_dtype = np.complex64 if config.use_float32 else np.complex128
+        self._real_dtype = np.float32 if config.use_float32 else np.float64
         self.kernels = gabor_filter_bank(self.u, self.v, self.size, self.size)
         # Flatten the (u, v) grid to a list of u*v kernels (scale-major order),
         # matching the plane order used everywhere downstream.
@@ -178,8 +187,8 @@ class GaborBank:
         self._ker_im_fft = []
         for kernel in self._flat:
             flipped = kernel[::-1, ::-1]
-            self._ker_re_fft.append(np.fft.rfft2(flipped.real, s=full))
-            self._ker_im_fft.append(np.fft.rfft2(flipped.imag, s=full))
+            self._ker_re_fft.append(np.fft.rfft2(flipped.real, s=full).astype(self._spec_dtype))
+            self._ker_im_fft.append(np.fft.rfft2(flipped.imag, s=full).astype(self._spec_dtype))
 
     @staticmethod
     def _centre_crop(full_img: np.ndarray, out_shape: tuple[int, int]) -> np.ndarray:
@@ -201,12 +210,13 @@ class GaborBank:
         the zero padding ``imfilter`` uses by default.
         """
         img = np.asarray(image, dtype=float)
-        planes = []
-        for kernel in self._flat:
+        r, c = img.shape
+        out = np.empty((r, c, len(self._flat)), dtype=self._real_dtype)
+        for k, kernel in enumerate(self._flat):
             re = ndimage.correlate(img, kernel.real, mode="constant", cval=0.0)
             im = ndimage.correlate(img, kernel.imag, mode="constant", cval=0.0)
-            planes.append(np.hypot(re, im))
-        return np.stack(planes, axis=2)
+            out[:, :, k] = np.hypot(re, im)
+        return out
 
     def _magnitudes_fft(self, image: np.ndarray) -> np.ndarray:
         """Stack of Gabor magnitude planes via cached-spectrum FFT filtering."""
@@ -215,16 +225,20 @@ class GaborBank:
             self.prepare(img.shape)
         assert self._ker_re_fft is not None and self._ker_im_fft is not None
 
-        img_fft = np.fft.rfft2(img, s=self._fft_shape)
+        # Transform the (newly quantised) image once; cast to the working
+        # spectrum dtype so single-precision runs keep the multiply cheap.
+        img_fft = np.fft.rfft2(img, s=self._fft_shape).astype(self._spec_dtype)
         out_shape = img.shape
-        planes = []
-        for kre, kim in zip(self._ker_re_fft, self._ker_im_fft):
+        r, c = out_shape
+        out = np.empty((r, c, len(self._ker_re_fft)), dtype=self._real_dtype)
+        for k, (kre, kim) in enumerate(zip(self._ker_re_fft, self._ker_im_fft)):
             re_full = np.fft.irfft2(img_fft * kre, s=self._full_shape)
             im_full = np.fft.irfft2(img_fft * kim, s=self._full_shape)
             re = self._centre_crop(re_full, out_shape)
             im = self._centre_crop(im_full, out_shape)
-            planes.append(np.hypot(re, im))
-        return np.stack(planes, axis=2)
+            out[:, :, k] = np.hypot(re, im)
+            del re_full, im_full, re, im  # free per-kernel temporaries promptly
+        return out
 
     def decompose(self, image: np.ndarray, use_fft: bool | None = None) -> np.ndarray:
         """Return the normalised ``(R, C, u*v)`` Gabor feature volume.
