@@ -36,6 +36,16 @@ a, b = grail(image, GrailConfig(u=3, v=6, delta0=300, kmax=3))
 print(a, b, window_level(a, b), window_width(a, b))
 ```
 
+For a near-instant alternative, the histogram-only rate-distortion windowing
+(Tier 4) skips the Gabor search entirely:
+
+```python
+from grail import rate_distortion_window
+
+a, b = rate_distortion_window(image)                 # pure rate-distortion
+a, b = rate_distortion_window(image, weighted=True)  # gradient-weighted (perceptual)
+```
+
 ## Layout
 
 ```
@@ -45,7 +55,8 @@ grail/
 ├── quantize.py   quantize_8bit() + MATLAB-faithful round_half_up()
 ├── metrics.py    entropy / joint_entropy / mutual_information
 ├── gabor.py      gabor_filter_bank + GaborBank (spatial & FFT paths)
-└── search.py     make_steps, sweeps, grail()
+├── search.py     make_steps, sweeps, grail()
+└── fast.py       rate_distortion_window() — histogram-only Tier-4 windowing
 tests/            pytest suite (metrics, gabor, regression)
 tests/data/       sample_mammogram_small.dcm — tiny de-identified DICOM fixture
 scripts/          make_demo.py — renders the iterative-search animation
@@ -106,6 +117,52 @@ Reproduce with:
 
 ```bash
 python scripts/benchmark_scales.py image.dcm --label R_CC --scales 0.5 0.25 --out-dir docs/results
+```
+
+## Method comparison: GRAIL vs rate-distortion (Tier 4)
+
+The same four mammograms, comparing GRAIL's Gabor-MI search against the
+histogram-only rate-distortion window (`fast.py`) in two flavours: **RD** (pure
+clipping² + quantization²) and **RD-grad** (gradient-weighted). All at half and
+quarter scale, single-threaded, same sandbox.
+
+| View | Scale | GRAIL `[a,b]` | GRAIL time | RD `[a,b]` | RD time | RD-grad `[a,b]` | RD-grad time |
+|------|-------|---------------|-----------|------------|---------|-----------------|--------------|
+| R_CC | 0.50  | [0, 2035] | 180.4 s | [1, 2527] | 28 ms | [2, 2916] | 51 ms |
+| R_CC | 0.25  | [0, 2032] | 45.2 s  | [1, 2306] | 15 ms | [2, 2574] | 19 ms |
+| L_CC | 0.50  | [3, 1893] | 183.6 s | [1, 2441] | 27 ms | [1, 2609] | 49 ms |
+| L_CC | 0.25  | [0, 2048] | 45.0 s  | [1, 2278] | 14 ms | [1, 2458] | 19 ms |
+| R_ML | 0.50  | [0, 2060] | 185.0 s | [1, 2424] | 27 ms | [2, 2661] | 49 ms |
+| R_ML | 0.25  | [0, 2070] | 45.2 s  | [1, 2293] | 13 ms | [3, 2376] | 17 ms |
+| L_ML | 0.50  | [0, 2018] | 186.5 s | [1, 2660] | 29 ms | [2, 2953] | 52 ms |
+| L_ML | 0.25  | [0, 2030] | 45.4 s  | [1, 2601] | 16 ms | [3, 2962] | 21 ms |
+
+Takeaways:
+
+- **Speed:** RD is ~3,000–6,500× faster than GRAIL (tens of milliseconds vs
+  tens-to-hundreds of seconds) and is effectively resolution-independent — its
+  cost is one histogram pass plus an O(L²) search over intensity levels.
+- **Lower edge `a`:** all three methods agree, pinning to the dark background
+  (0–3) in every case.
+- **Upper edge `b`:** RD consistently picks a **wider** window than GRAIL
+  (~2300–2660 vs GRAIL's ~2020–2070), and RD-grad wider still. In other words
+  GRAIL applies more aggressive contrast (it actively rewards perceptual
+  structure preservation), while rate-distortion trades a little of that
+  punch for a near-free, principled result. Visually GRAIL is the punchiest;
+  RD/RD-grad are slightly flatter but clinically reasonable.
+
+Per-image before/after (columns: before, GRAIL, RD, RD-grad; top row half scale,
+bottom quarter):
+
+| | |
+|---|---|
+| ![R_CC](docs/results/compare_R_CC.png) | ![L_CC](docs/results/compare_L_CC.png) |
+| ![R_ML](docs/results/compare_R_ML.png) | ![L_ML](docs/results/compare_L_ML.png) |
+
+Reproduce with:
+
+```bash
+python scripts/compare_methods.py image.dcm --label R_CC --scales 0.5 0.25 --out-dir docs/results
 ```
 
 ## Design notes

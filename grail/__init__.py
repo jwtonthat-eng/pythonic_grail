@@ -13,6 +13,7 @@ which :func:`grail` becomes available from this namespace.
 from __future__ import annotations
 
 from .config import GrailConfig, window_level, window_width
+from .fast import rate_distortion_window
 from .gabor import GaborBank, gabor_decomposition, gabor_filter_bank
 from .io import load_image
 from .metrics import entropy, joint_entropy, mutual_information
@@ -22,6 +23,7 @@ __all__ = [
     "GrailConfig",
     "window_level",
     "window_width",
+    "rate_distortion_window",
     "GaborBank",
     "gabor_decomposition",
     "gabor_filter_bank",
